@@ -1,6 +1,3 @@
-Changes since 0.1.3:
+Changes since 0.1.7:
 
-- A new icon.
-- A game pad already on a powered hub when you start is found, and pads plugged in or pulled out while you play are seen.
-- It can start from Apps in the menu with no game. Then it plays Mine Storm, the game in the system ROM.
-- Hold both fire buttons and * on controller 1 for 2 seconds, or Select and Start on a USB pad, to go back to the menu.
+- Fixes stray tiles and wrong border colours on consoles without the Super Game Module. The cart now answers the console on time while the emulator is busy.

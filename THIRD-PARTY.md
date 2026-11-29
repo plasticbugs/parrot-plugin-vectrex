@@ -32,7 +32,8 @@ The 6809 in `src/starwars/` was written for the cart's Star Wars plugin
 (<https://github.com/plasticbugs/parrot-plugin-starwars>). The picture's
 lists and the sound in `src/vectrex/vxcv.c` follow that plugin's too.
 
-Vectrex is a trademark of its owner. The system ROM and the games belong
-to their owners. This plugin contains none of them.
+Vectrex is a trademark of its owner. This plugin isn't made or approved by
+them. The system ROM and the games belong to their owners, and this plugin
+contains none of them.
 
 The 8x8 screen font's letter shapes come from the 1982 arcade game Mr. Do!

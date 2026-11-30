@@ -66,13 +66,15 @@ _Static_assert(sizeof(canvas_t) <= VX_SCRATCH, "the canvas fits the pictures' ro
 //   g            frames the console started less than 12 ms after the one
 //                before, in the first two seconds: a frame's start core 1
 //                saw that the console didn't make (the kernel starts one
-//                every 16.7 ms), which puts the next list at $C000 under
+//                every 16.7 ms), which puts the next list at $9000 under
 //                the one that is running
 //   j            the same, two within a millisecond (at a frame's own
 //                start: harmless but for the count), all the time
 #define SW_NCART    (1u << 15)
+#define SW_A12      (1u << GPIO_A12)
+#define SW_A13      (1u << GPIO_A13)
 #define SW_A14      (1u << GPIO_A14)
-#define SW_REPORTS  0x3FC0          // $FFC0 on: the controller and the frame's start, not the list
+#define SW_LIST     (SW_NCART | SW_A14 | SW_A13 | SW_A12)   // the list is at $9000-$9FFF: A12 high, A13 and A14 low
 #define SW_WINDOW   16000           // us from the first list's taking being seen (the next frame is 16,690 after it)
 #define SW_LOOKS    300
 #define SW_EARLY    120             // frames
@@ -121,10 +123,9 @@ static void __not_in_flash_func(sw_tick)(void) {
     if (t - sw.t_take > SW_WINDOW) { sw.state = 3; return; }
     for (int i = 0; i < SW_LOOKS; i++) {
         uint32_t in = sio_hw->gpio_in;
-        if ((in & (SW_NCART | SW_A14)) != SW_A14) continue;         // not a read of $C000-$FFFF
+        if ((in & SW_LIST) != SW_A12) continue;                    // not a read of the list, $9000-$9FFF
         if ((sio_hw->gpio_in ^ in) & 0xFFFF) continue;              // (the pins on the move)
-        uint32_t off = (uint32_t)(sw.lo[in & 0xFF] | sw.hi[in >> 8 & 0x7F]) & 0x3FFF;
-        if (off >= SW_REPORTS) continue;
+        uint32_t off = (uint32_t)(sw.lo[in & 0xFF] | sw.hi[in >> 8 & 0x7F]) & 0x0FFF;
         if (off > sw.reached) sw.reached = (uint16_t)off;
         break;
     }
@@ -136,7 +137,7 @@ static void __not_in_flash_func(sw_tick)(void) {
 // is so anyway: a frame of the machine takes 9 ms, a list 5. At the start
 // it wasn't: the cart had the second list out a millisecond into the first,
 // the long one with the name table, and from then on a frame's start that
-// core 1 only thought it saw would have put it at $C000 under the kernel
+// core 1 only thought it saw would have put it at $9000 under the kernel
 // (../README.md, "The start"). When the console took a list is seen here
 // and, to the millisecond whatever this loop is doing, by the pads' timer.
 #define HOLD_MAX_US 13000

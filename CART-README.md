@@ -47,5 +47,7 @@ On a USB pad:
 - MAME's licence text is in the plugin's source.
 - TinyUSB by Ha Thach. MIT. Source:
   https://github.com/hathach/tinyusb
+- OGX-Mini's Xbox pad drivers by wiredOpposite, OpenStickCommunity, Jason Skuby and Ryan Wendland. MIT. Source:
+  https://github.com/wiredopposite/OGX-Mini
 - The plugin itself is by Parrot Cart, and it's free. Its source is linked next to its download.
 - It contains no Vectrex ROM. The system ROM and the games are yours to supply.

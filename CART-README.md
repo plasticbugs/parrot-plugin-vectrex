@@ -51,3 +51,5 @@ On a USB pad:
   https://github.com/wiredopposite/OGX-Mini
 - The plugin itself is by Parrot Cart, and it's free. Its source is linked next to its download.
 - It contains no Vectrex ROM. The system ROM and the games are yours to supply.
+
+Vectrex is a trademark of its owner. This plugin isn't made or approved by them.

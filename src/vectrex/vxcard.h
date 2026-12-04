@@ -13,8 +13,10 @@
 
 #include "../sdplayer/fsro.h"
 #include "vx.h"
+#include "vxcolor.h"
 
 #define VXCARD_HOME "/VECTREX"
+#define VXCARD_SAVE "VECTREX.SAV"       // in there: the games' colours (vxcolor.h), 4K
 
 uint32_t vxcard_crc32(const uint8_t *d, uint32_t n);
 // are these 8K a system ROM we know? (its name for the note, or NULL)
@@ -27,3 +29,13 @@ int32_t vxcard_read(fs_t *fs, const fs_file_t *f, uint8_t *dst, uint32_t max, vo
 // the system ROM out of VXCARD_HOME into vx_rom(): its name, or NULL if
 // there is none there
 const char *vxcard_load_rom(fs_t *fs, void (*tick)(void));
+
+// The games' colours. A game is known by its CRC-32 (vxcard_crc32() of the
+// cartridge; of the system ROM for the game inside it), so its name and its
+// place on the card don't matter. load: the game's choice into *c, if the
+// file has one. save: *c written to the file, which is made the first time
+// (its folder too). A sector is written after that, and the rest of the
+// file is left alone. false: nothing was read or written, and *c is as it
+// was. Both use fs_open(): the file it had open is closed.
+bool vxcard_load_colour(fs_t *fs, vxcolor_t *c, uint32_t crc);
+bool vxcard_save_colour(fs_t *fs, vxcolor_t *c, uint32_t crc);      // (fs_set_writer() first)

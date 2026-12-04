@@ -20,6 +20,9 @@ jobs:
       - name: Tools (Arm GCC 9.2.1, pico-sdk 2.1.1, picotool, sjasmplus)
         run: tools/ci/setup.sh
 
+      - name: The colors' test
+        run: test/colors.sh
+
       - name: Build the plugin
         run: |
           cmake -B build -G Ninja -DPICO_SDK_PATH="$HOME/pico-sdk"

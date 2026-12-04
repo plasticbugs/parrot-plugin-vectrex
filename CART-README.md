@@ -18,7 +18,8 @@ On the ColecoVision controller:
 - Keypad 1, 2, 3, 4: buttons 1 to 4
 - Left fire: button 3
 - Right fire: button 4
-- Keypad 0: the picture's colour
+- Keypad #: the list of colors
+- Keypad 0: the next color
 - RESET on the console, or both fire buttons and \* held for 2 seconds (Select and Start on a USB pad): back to the menu
 
 On a USB pad:
@@ -28,23 +29,38 @@ On a USB pad:
 - Top face button (Nintendo X): button 2
 - Bottom face button (Nintendo B): button 3
 - Right face button (Nintendo A): button 4
-- L: the picture's colour
+- R: the list of colors
+- L: the next color
+
+## Colors
+
+Press # on the keypad, or R on a USB pad, for the list of colors and gradients. The game waits while it's up. Up and down pick one, and the game's picture shows it at once. A fire button, or a face button on a pad, goes back to the game.
+
+- White, ice, cyan, blue, green, yellow, red and magenta are single colors.
+- Rainbow, sunset, fire and ocean go from top to bottom.
+- Prism and neon go from left to right.
+- Glow goes from the middle out.
+- Custom is your own. Go down to its two colors and its direction, and change them with left and right.
+
+Keypad 0 or L picks the next one without the list.
+
+Each game keeps its own color. It's saved on the card when you close the list, or when you go back to the menu. If you turn the console off in the middle of a game, a color picked with keypad 0 or L isn't saved. The colors are in `VECTREX.SAV` in `/VECTREX`. Delete that file and every game is white again.
 
 ## Notes
 
 - USB pads need a powered hub on the cart's USB port. A Switch Pro Controller or a plain HID pad works. The first pad is player 1, with the console's controller. The second is player 2. Player 2 needs a USB pad.
 - The picture stands upright in the middle of the screen, as the Vectrex's does. It is much coarser than the real one. Small text is redrawn a little larger so it can be read.
-- The picture's colour stands in for a game's overlay: white, blue, green, yellow, red or magenta.
+- The colors stand in for a game's plastic overlay. A gradient stays in its place on the screen, so things change color as they move.
 - Three voices and noise, as the Vectrex has. Its buzzing sounds become plain tones. Speech and samples play, a little rough.
 - No 3-D Imager and no light pen. Games that need them don't work.
-- Nothing is saved.
+- Only the colors are saved.
 
 ## Credits
 
 - The Vectrex's VIA, beam and cartridge follow MAME's Vectrex driver by Mathis Rosenhauer and others. BSD-3-Clause. Source:
   https://github.com/mamedev/mame
 - The 6809 was written for the cart's Star Wars plugin and checked against MAME's.
-- MAME's licence text is in the plugin's source.
+- MAME's license text is in the plugin's source.
 - TinyUSB by Ha Thach. MIT. Source:
   https://github.com/hathach/tinyusb
 - OGX-Mini's Xbox pad drivers by wiredOpposite, OpenStickCommunity, Jason Skuby and Ryan Wendland. MIT. Source:

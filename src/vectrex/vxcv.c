@@ -81,16 +81,7 @@ static int room(const list_t *l) {
 #define PX(x) (128 + (((x) * (int32_t)(VXCV_PW * 65536 / (2 * VXCV_XR * VX_UNIT)) + 32768) >> 16))
 #define PY(y) (96 - (((y) * (int32_t)(VXCV_H * 65536 / (2 * VXCV_YR * VX_UNIT)) + 32768) >> 16))
 
-// The beam's brightness as one of four colours, brightest first, for each
-// tint (an overlay's colour): a colour byte, the colour on black.
-static const uint8_t tints[VXCV_TINTS][4] = {
-    {0xF1, 0xE1, 0x51, 0x41},       // white: white, grey, light blue, dark blue
-    {0x71, 0x51, 0x41, 0x41},       // blue: cyan, light blue, dark blue
-    {0x31, 0x21, 0xC1, 0xC1},       // green
-    {0xB1, 0xA1, 0xA1, 0x61},       // yellow
-    {0x91, 0x81, 0x61, 0x61},       // red
-    {0xD1, 0xD1, 0x41, 0x41},       // magenta
-};
+// the beam's brightness as one of four, the brightest first
 static inline int z_level(uint8_t z) { return z >= 192 ? 0 : z >= 128 ? 1 : z >= 64 ? 2 : 3; }
 
 // the tube's own edges: what the beam draws past them isn't seen
@@ -104,7 +95,9 @@ static int outcode(int x, int y) {
 // pixel's place in the bitmap kept as a byte address and a bit: a step across
 // moves the bit, a step down the address (by 1 inside a cell, by 249 to the
 // cell below). col 0: black and white, where the colour plane isn't looked at.
-static inline __attribute__((always_inline)) void line(vxcv_t *e, int x0, int y0, int x1, int y1, uint8_t col) {
+// ramp: a gradient's colours at this brightness, taken by each place's stop
+// (NULL: col everywhere).
+static inline __attribute__((always_inline)) void line(vxcv_t *e, int x0, int y0, int x1, int y1, uint8_t col, const uint8_t *ramp) {
     int c0 = outcode(x0, y0), c1 = outcode(x1, y1);
     for (int i = 0; i < 8 && (c0 | c1); i++) {
         if (c0 & c1) return;
@@ -124,7 +117,8 @@ static inline __attribute__((always_inline)) void line(vxcv_t *e, int x0, int y0
     int n = dx > dy ? dx : dy, yin = y0 & 7;
     for (;; n--) {
         *pat |= (uint8_t)bit;
-        if (col) pat[e->want_col - e->want_pat] = col;
+        if (ramp) pat[e->want_col - e->want_pat] = ramp[pat[e->stop - e->want_pat]];
+        else if (col) pat[e->want_col - e->want_pat] = col;
         if (!n) break;
         int e2 = 2 * err;
         if (e2 > -dy) {
@@ -140,14 +134,14 @@ static inline __attribute__((always_inline)) void line(vxcv_t *e, int x0, int y0
     }
 }
 
-// A run of pixels on one line, in a colour.
-static void span(vxcv_t *e, int x, int y, int w, uint8_t col) {
+// A run of pixels on one line, in the colours of a brightness.
+static void span(vxcv_t *e, int x, int y, int w, const uint8_t *ramp) {
     if (y < 0 || y >= VXCV_H) return;
     for (; w > 0; w--, x++) {
         if (x < 0 || x >= VXCV_W) continue;
         unsigned a = (unsigned)(((y >> 3) * 32 + (x >> 3)) * 8 + (y & 7));
         e->want_pat[a] |= (uint8_t)(0x80 >> (x & 7));
-        e->want_col[a] = col;
+        e->want_col[a] = ramp[e->stop[a]];
     }
 }
 
@@ -188,30 +182,36 @@ static void text_block(vxcv_t *e, const vx_text_t *t, int n) {
     if (top < 0) top = 0;
     if (top + h > VXCV_H * 256) top = VXCV_H * 256 - h;
     for (int i = 0; i < n; i++) {
-        uint8_t col = tints[e->tint][z_level(t[i].z)];
+        const uint8_t *ramp = e->ramp[z_level(t[i].z)];
         int y = (top + t[i].row * row) >> 8, y1 = (top + (t[i].row + 1) * row) >> 8;    // (large text: no gaps between its sweeps)
         int32_t x = left + t[i].col * chr;
         for (int b = 7; b >= lo; b--, x += bit) {
             if (!(t[i].bits & 1 << b)) continue;
-            for (int yy = y; yy < y1; yy++) span(e, (x + 128) >> 8, yy, ((x + bit + 128) >> 8) - ((x + 128) >> 8), col);
+            for (int yy = y; yy < y1; yy++) span(e, (x + 128) >> 8, yy, ((x + bit + 128) >> 8) - ((x + 128) >> 8), ramp);
         }
     }
 }
 
 // The dimmest first: where two brightnesses meet in a cell of eight pixels,
 // the brighter one's colour is the one that stays. Then the text.
-VXCV_HOT void vxcv_vectors(vxcv_t *e, const vx_vec_t *v, int n, const vx_text_t *t, int nt) {
-    memset(e->want_pat, 0, sizeof e->want_pat);
+static inline __attribute__((always_inline)) void lines(vxcv_t *e, const vx_vec_t *v, int n, bool flat) {
     unsigned levels = 0;
     for (int i = 0; i < n; i++)
         if (!v[i].text) levels |= 1u << z_level(v[i].z);
     for (int l = 3; l >= 0; l--) {
         if (!(levels & 1u << l)) continue;
-        uint8_t col = tints[e->tint][l];
+        uint8_t col = e->ramp[l][0];
+        const uint8_t *ramp = flat ? NULL : e->ramp[l];
         const vx_vec_t *p = v;
         for (int i = 0; i < n; i++, p++)
-            if (!p->text && z_level(p->z) == l) line(e, PX(p->x0), PY(p->y0), PX(p->x1), PY(p->y1), col);
+            if (!p->text && z_level(p->z) == l) line(e, PX(p->x0), PY(p->y0), PX(p->x1), PY(p->y1), col, ramp);
     }
+}
+
+VXCV_HOT void vxcv_vectors(vxcv_t *e, const vx_vec_t *v, int n, const vx_text_t *t, int nt) {
+    memset(e->want_pat, 0, sizeof e->want_pat);
+    if (e->flat) lines(e, v, n, true);
+    else lines(e, v, n, false);
     for (int i = 0; i < nt;) {
         int k = i + 1;
         while (k < nt && t[k].block == t[i].block) k++;
@@ -692,11 +692,6 @@ void vxcv_sound(vxcv_t *e, const vx_ay_t *ay, const int16_t *speech, int nspeech
     }
 }
 
-void vxcv_set_tint(vxcv_t *e, int tint) {
-    e->tint = (uint8_t)(tint % VXCV_TINTS);
-    e->dirty = true;
-}
-
 void vxcv_init(vxcv_t *e) {
     memset(e, 0, sizeof *e);
     for (int c = 0; c < 3; c++) e->psg_period[c] = -1;
@@ -705,5 +700,8 @@ void vxcv_init(vxcv_t *e) {
     e->dirty = true;
     e->col_todo = true;
     e->colour = true;
+    static const uint8_t white[4] = {0xF1, 0xE1, 0x51, 0x41};   // white, grey, light blue, dark blue, on black
+    for (int l = 0; l < 4; l++) memset(e->ramp[l], white[l], VXCV_STOPS);
+    e->flat = true;
     e->refresh_at = REFRESH_NAMES;
 }

@@ -8,7 +8,9 @@
 //   button 2          keypad 2                     top (X)
 //   button 3          keypad 3, left fire          bottom (B)
 //   button 4          keypad 4, right fire         right (A)
-//   the beam's colour keypad 0                     L
+//   the next colour   keypad 0                     L
+//   the colour page   keypad #                     R
+//   ...on it          joystick, fire               d-pad or left stick, any face button
 //
 // The first pad and the console's controller are player 1 together; a
 // second pad is player 2. (The kernel reads the console's first controller
@@ -19,6 +21,7 @@
 
 #include "../sdk/gamepad.h"
 #include "vx.h"
+#include "vxcolor.h"
 
 // the ColecoVision keypad's codes, as the kernel reports them
 enum { VXKEY_0 = 0xA, VXKEY_1 = 0xD, VXKEY_2 = 0x7, VXKEY_3 = 0xC, VXKEY_4 = 0x2, VXKEY_5 = 0x3, VXKEY_6 = 0xE,
@@ -68,4 +71,29 @@ static inline void vxpad_frame(uint8_t joy, uint8_t fire, uint8_t key, const gam
     in->x[1] = in->y[1] = 0;
     if (pad2) b |= (uint8_t)(vxpad_pad(pad2, &in->x[1], &in->y[1]) << 4);
     in->buttons = b;
+}
+
+// The same for the colours: vxcolor_step()'s keys. before: the key the frame
+// before had. The keypad's two count from their second frame on, so a code
+// the console reported once by mistake never stops the game with the page.
+static inline unsigned vxpad_colour(uint8_t joy, uint8_t fire, uint8_t key, uint8_t before, const gamepad_t *pad) {
+    unsigned k = 0;
+    if (pad) {
+        const uint32_t b = pad->buttons;
+        if (b & GP_UP || pad->ly > 1000) k |= VXC_K_UP;
+        if (b & GP_DOWN || pad->ly < -1000) k |= VXC_K_DOWN;
+        if (b & GP_LEFT || pad->lx < -1000) k |= VXC_K_LEFT;
+        if (b & GP_RIGHT || pad->lx > 1000) k |= VXC_K_RIGHT;
+        if (b & (GP_SOUTH | GP_EAST | GP_WEST | GP_NORTH)) k |= VXC_K_OK;
+        if (b & GP_R) k |= VXC_K_PAGE;
+        if (b & GP_L) k |= VXC_K_NEXT;
+    }
+    if (!(joy & 1)) k |= VXC_K_UP;          // N E S W: bits 0-3
+    if (!(joy & 2)) k |= VXC_K_RIGHT;
+    if (!(joy & 4)) k |= VXC_K_DOWN;
+    if (!(joy & 8)) k |= VXC_K_LEFT;
+    if ((fire & 3) != 3) k |= VXC_K_OK;
+    if (key == before && key == VXKEY_HASH) k |= VXC_K_PAGE;
+    if (key == before && key == VXKEY_0) k |= VXC_K_NEXT;
+    return k;
 }

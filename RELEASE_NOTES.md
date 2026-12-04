@@ -1,6 +1,9 @@
-Changes since 0.1.8:
+Changes since 0.1.10:
 
-- Fixes the full-screen flashes and most of the stray lines on consoles without the Super Game Module.
-- More USB pads work: Xbox 360, Xbox One and Series pads, and the Logitech F310 in either mode. Pads that showed up but never sent their buttons work now too. The Xbox pad support is ported from OGX-Mini (MIT).
+- Seven color gradients for the picture, and one you make yourself from two colors. They run down the screen, across it, or from the middle out.
+- Ice, cyan and blue are separate colors now. Blue in 0.1.10 is called ice here.
+- A list to pick them from. Press # on the keypad or R on a USB pad. The game waits, and its own picture shows each choice.
+- Each game remembers its color on the card.
+- Keypad 0 and L still pick the next color, and go on through the gradients.
 
-Source: https://github.com/plasticbugs/parrot-plugin-vectrex/tree/v0.1.10
+Source: https://github.com/plasticbugs/parrot-plugin-vectrex/tree/v0.2.0

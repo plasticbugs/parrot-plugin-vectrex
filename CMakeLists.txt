@@ -28,14 +28,19 @@ include(${PARROTCART_SDK}/sdk/cvplugin.cmake)
 
 # The same source makes the same file, whenever it's built: the compiler's
 # __DATE__ and __TIME__ (the build date in the binary info) come from
-# SOURCE_DATE_EPOCH, fixed here at the build's day, 2026-11-28.
-set(BUILD_EPOCH 1795867200)
+# SOURCE_DATE_EPOCH, fixed here at the build's day, 2026-12-03.
+set(BUILD_EPOCH 1796299200)
 set(CMAKE_C_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 
 set(S ${CMAKE_CURRENT_LIST_DIR}/src/vectrex)
-set(OURS ${S}/vectrex.c ${S}/vxcard.c ${S}/vx.c ${S}/vxcv.c)
+set(OURS ${S}/vectrex.c ${S}/vxcard.c ${S}/vx.c ${S}/vxcv.c ${S}/vxcolor.c)
 set_source_files_properties(${OURS} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+# The file system's and the USB host's code at -Os: the half of the file
+# system that makes files came with the colours' file, and at -O3 the plugin
+# no longer fits below the launch block. Only core 0 runs them, and both wait
+# for the card or the port, not for the code.
+set_source_files_properties(${PARROTCART_SDK}/sdplayer/fsro.c PROPERTIES COMPILE_OPTIONS "-Os")
 
 add_executable(vectrex ${OURS} ${PARROTCART_SDK}/midihello/vdp.c)
 target_include_directories(vectrex PRIVATE ${S} ${PARROTCART_SDK}/midihello)
@@ -51,8 +56,13 @@ cvframes_use(vectrex)
 cvframes_serve2(vectrex)   # core 1's bus loop acts on two samples of the pins that agree (sdk/cvfserve.S)
 cvsd_use(vectrex)
 cvpad_use(vectrex)                          # USB game pads: the port is a host
+file(GLOB_RECURSE usb_os ${PICO_TINYUSB_PATH}/src/*.c)
+foreach(f cvpad.c swpro.c hidpad.c xinput.c)
+  list(APPEND usb_os ${PARROTCART_SDK}/sdk/${f})
+endforeach()
+set_property(SOURCE ${usb_os} APPEND PROPERTY COMPILE_OPTIONS -Os)
 pico_enable_stdio_usb(vectrex 0)
 pico_enable_stdio_uart(vectrex 0)
-cvcart_plugin(vectrex ID parrotcart.vectrex NAME "Vectrex" VERSION 0.1.10 BY "Parrot Cart"
+cvcart_plugin(vectrex ID parrotcart.vectrex NAME "Vectrex" VERSION 0.2.0 BY "Parrot Cart"
               HOME /VECTREX OPENS .vec .gam USES usb-host standalone ICON src/vectrex/vectrex_icon.txt
               FILE_ICON src/vectrex/vectrex_file_icon.txt README CART-README.md FILE VECTREX.CVP)

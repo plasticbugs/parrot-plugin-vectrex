@@ -54,7 +54,9 @@ static bool named(const char *name, const char *want) {
 
 const char *vxcard_load_rom(fs_t *fs, void (*tick)(void)) {
     static fs_dir_t dir;                // (too big for the stack)
-    static fs_file_t files[MAX_FILES];
+    // the listing is in the pictures' room, as the messages are: the machine hasn't started
+    _Static_assert(MAX_FILES * sizeof(fs_file_t) + 7 <= VX_SCRATCH, "the listing fits the pictures' room");
+    fs_file_t *files = (fs_file_t *)(((uintptr_t)vx_scratch() + 7) & ~(uintptr_t)7);
     int n = 0, own = -1;
     fs_file_t e;
     if (fs_dir_open_path(fs, &dir, VXCARD_HOME) != FS_OK) return NULL;
@@ -73,4 +75,51 @@ const char *vxcard_load_rom(fs_t *fs, void (*tick)(void)) {
     }
     if (own >= 0 && vxcard_read(fs, &files[own], vx_rom(), VX_ROM_SIZE, tick) == VX_ROM_SIZE) return "your own";
     return NULL;
+}
+
+// ---- the games' colours ---------------------------------------------------------------
+// the file, opened, if it is there and is one of ours
+static bool open_save(fs_t *fs) {
+    fs_file_t f;
+    return fs_find(fs, VXCARD_HOME "/" VXCARD_SAVE, &f) == FS_OK && !f.is_dir && f.size == VXC_SECTORS * 512 && fs_open(fs, &f) == FS_OK;
+}
+
+bool vxcard_load_colour(fs_t *fs, vxcolor_t *c, uint32_t crc) {
+    uint32_t lba;
+    return open_save(fs) && (lba = fs_lba(fs, (uint32_t)vxcolor_sector(crc))) && fs->read(lba, sec) && vxcolor_get(c, sec, crc);
+}
+
+static int name16(const char *s, uint16_t *out) {
+    int n = 0;
+    for (; s[n]; n++) out[n] = (uint8_t)s[n];
+    return n;
+}
+
+static bool make_save(fs_t *fs) {
+    uint16_t name[16];
+    fs_file_t f;
+    bool made;
+    int n = name16(VXCARD_SAVE, name);
+    int r = fs_create(fs, VXCARD_HOME, name, n, VXC_SECTORS * 512, &f, &made);
+    if (r == FS_ENOFILE) {              // (no such folder: the system ROM was opened from another)
+        n = name16(VXCARD_HOME + 1, name);
+        if (fs_mkdir(fs, "/", name, n, &f, &made) != FS_OK) return false;
+        n = name16(VXCARD_SAVE, name);
+        r = fs_create(fs, VXCARD_HOME, name, n, VXC_SECTORS * 512, &f, &made);
+    }
+    if (r != FS_OK || !made || fs_open(fs, &f) != FS_OK) return false;      // (not made: a file of that name that isn't ours)
+    vxcolor_blank(sec);
+    for (uint32_t k = 0; k < VXC_SECTORS; k++)
+        if (fs_write_sec(fs, k, sec) != FS_OK) return false;
+    return true;
+}
+
+bool vxcard_save_colour(fs_t *fs, vxcolor_t *c, uint32_t crc) {
+    if (!fs->write || (!open_save(fs) && !make_save(fs))) return false;
+    const uint32_t k = (uint32_t)vxcolor_sector(crc), lba = fs_lba(fs, k);
+    if (!lba || !fs->read(lba, sec)) return false;
+    vxcolor_put(c, sec, crc);
+    if (fs_write_sec(fs, k, sec) != FS_OK) return false;
+    c->kept = c->now;
+    return true;
 }

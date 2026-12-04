@@ -19,7 +19,11 @@
 // carries the bytes that differ from what the console holds, as many as the
 // frame has time for (about 1,700); a picture that needs more takes two or
 // three frames, and the newest picture is always the one going in. A cell's
-// colour is its brightest vector's.
+// colour is its brightest vector's: from the tables vxcolor.c makes, a
+// colour for each brightness at each place (white everywhere, after
+// vxcv_init()). A place's colour doesn't depend on what is drawn there, so
+// once its byte has gone out it stays right, gradient or not, until a vector
+// of another brightness comes.
 //
 // The sound. The AY-3-8912's three tones and its noise play on the
 // SN76489's, set once a frame. While a game plays samples through the DAC,
@@ -46,7 +50,7 @@
 #define VXCV_PW     160
 #define VXCV_XR     135
 #define VXCV_YR     165
-#define VXCV_TINTS  6               // white, blue, green, yellow, red, magenta
+#define VXCV_STOPS  8               // colours a gradient can have
 
 #if defined(PICO_ON_DEVICE) && PICO_ON_DEVICE
 #define VXCV_HOT __attribute__((section(".time_critical.vxcv")))
@@ -66,7 +70,11 @@ typedef struct {
     uint8_t vram_pat[VXCV_BYTES], vram_col[VXCV_BYTES];
     uint8_t want_pat[VXCV_BYTES], want_col[VXCV_BYTES];
     bool colour;                    // (always: a colour byte for each cell that has pixels)
-    uint8_t tint;                   // the beam's colour, 0 to VXCV_TINTS - 1
+    // the beam's colours (vxcolor.c's): the stop each 8 x 1 pixels have, and
+    // each stop's colour byte at four brightnesses, the brightest first
+    uint8_t ramp[4][VXCV_STOPS];
+    uint8_t stop[VXCV_BYTES];
+    bool flat;                      // one colour: every stop is 0
     bool names_done;
     uint16_t names_at;
     uint16_t cursor;                // where the next list's scan starts
@@ -95,7 +103,6 @@ typedef struct {
 } vxcv_t;
 
 void vxcv_init(vxcv_t *e);
-void vxcv_set_tint(vxcv_t *e, int tint);
 
 // a new picture: a refresh's vectors and its raster text (vx_picture(), vx_text())
 void vxcv_vectors(vxcv_t *e, const vx_vec_t *v, int n, const vx_text_t *t, int nt);

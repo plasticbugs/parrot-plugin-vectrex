@@ -30,6 +30,8 @@ its authors).
   copies a newer SDK in. The starter kit
   (https://github.com/plasticbugs/parrot-plugin-template) has the same SDK and
   its docs.
+- `test/colors.sh`: the colors' test, on the computer itself (no ROM, no
+  card). Run it after a change to `vxcolor.c` or `vxcv.c`.
 - `CART-README.md`: packed into the .CVP and shown by the cart, 30 characters
   wide.
 - `tools/ci/`: the CI's setup script, and `cvpinfo.py`, which reads a .CVP's
@@ -85,6 +87,12 @@ from the cart's menu. RESET on the console goes back to the menu.
 
 - The code is in `src/vectrex/`. `src/starwars/` holds the parts it shares
   with the Star Wars plugin.
+- `vxcolor.c` has the beam's colors and gradients, the page they are picked
+  on and the bytes they are saved in. `vxcard.c` reads and writes
+  `/VECTREX/VECTREX.SAV`. The choices' numbers (`VXC_*`) are in players'
+  files, so add new ones at the end and never reuse one.
+- The RAM is nearly full: 17 KB are left below the launch block at
+  `0x2007EC00`. The file system and the USB host are built at -Os for that.
 
 ## The Claude skill
 

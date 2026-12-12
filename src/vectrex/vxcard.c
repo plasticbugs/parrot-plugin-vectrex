@@ -52,17 +52,18 @@ static bool named(const char *name, const char *want) {
     return !*name && !*want;
 }
 
-const char *vxcard_load_rom(fs_t *fs, void (*tick)(void)) {
+// shared: a folder other plugins use too (/BIOS), where SYSTEM.BIN may be theirs
+static const char *load_rom(fs_t *fs, const char *folder, bool shared, void (*tick)(void)) {
     static fs_dir_t dir;                // (too big for the stack)
     // the listing is in the pictures' room, as the messages are: the machine hasn't started
     _Static_assert(MAX_FILES * sizeof(fs_file_t) + 7 <= VX_SCRATCH, "the listing fits the pictures' room");
     fs_file_t *files = (fs_file_t *)(((uintptr_t)vx_scratch() + 7) & ~(uintptr_t)7);
     int n = 0, own = -1;
     fs_file_t e;
-    if (fs_dir_open_path(fs, &dir, VXCARD_HOME) != FS_OK) return NULL;
+    if (fs_dir_open_path(fs, &dir, folder) != FS_OK) return NULL;
     while (n < MAX_FILES && fs_dir_next(fs, &dir, &e) == 1) {   // the listing first: reading a file moves fsro's map
         if (e.is_dir || e.size != VX_ROM_SIZE || dir.lname[0] == '.') continue;
-        if (named(dir.lname, "EXEC_ROM.BIN") || named(dir.lname, "SYSTEM.BIN")) own = n;
+        if (named(dir.lname, "EXEC_ROM.BIN") || (!shared && named(dir.lname, "SYSTEM.BIN"))) own = n;
         files[n++] = e;
     }
     // (a file with one of those names first: with a folder of games it saves reading every 8K one)
@@ -75,6 +76,11 @@ const char *vxcard_load_rom(fs_t *fs, void (*tick)(void)) {
     }
     if (own >= 0 && vxcard_read(fs, &files[own], vx_rom(), VX_ROM_SIZE, tick) == VX_ROM_SIZE) return "your own";
     return NULL;
+}
+
+const char *vxcard_load_rom(fs_t *fs, void (*tick)(void)) {
+    const char *name = load_rom(fs, VXCARD_BIOS, true, tick);
+    return name ? name : load_rom(fs, VXCARD_HOME, false, tick);
 }
 
 // ---- the games' colours ---------------------------------------------------------------

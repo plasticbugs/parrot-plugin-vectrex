@@ -1,12 +1,13 @@
 // vxcard.h -- the plugin's files on the card, through fsro: the system ROM
-// from /VECTREX, and the cartridge the menu opened. Portable: the plugin and
-// the Mac test (test/card.sh, on disk images) share it.
+// from /BIOS or /Vectrex, and the cartridge the menu opened. Portable: the
+// plugin and the Mac test (test/card.sh, on disk images) share it.
 //
 // The system ROM is known by its size (8K) and CRC-32, whatever its name,
 // as the Star Wars plugin knows its ROMs: MAME's exec_rom.bin, which
 // GoodVect has as "Mine Storm (1982).vec", or one of the other three MAME
 // lists. Failing those, an 8K file named EXEC_ROM.BIN or SYSTEM.BIN is taken
-// as it is (a ROM of one's own).
+// as it is (a ROM of one's own; in /BIOS, which other plugins share, only
+// EXEC_ROM.BIN). /BIOS is looked in first, then /Vectrex.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -15,7 +16,8 @@
 #include "vx.h"
 #include "vxcolor.h"
 
-#define VXCARD_HOME "/VECTREX"
+#define VXCARD_BIOS "/BIOS"             // the system ROM is looked for here first,
+#define VXCARD_HOME "/Vectrex"          // then here (names match in any case: /VECTREX too)
 #define VXCARD_SAVE "VECTREX.SAV"       // in there: the games' colours (vxcolor.h), 4K
 
 uint32_t vxcard_crc32(const uint8_t *d, uint32_t n);
@@ -26,8 +28,8 @@ const char *vxcard_system_rom(const uint8_t *d, uint32_t n);
 // failed). tick: called between sectors (the plugin serves the console), or NULL.
 int32_t vxcard_read(fs_t *fs, const fs_file_t *f, uint8_t *dst, uint32_t max, void (*tick)(void));
 
-// the system ROM out of VXCARD_HOME into vx_rom(): its name, or NULL if
-// there is none there
+// the system ROM out of VXCARD_BIOS, or else VXCARD_HOME, into vx_rom():
+// its name, or NULL if there is none in either
 const char *vxcard_load_rom(fs_t *fs, void (*tick)(void));
 
 // The games' colours. A game is known by its CRC-32 (vxcard_crc32() of the

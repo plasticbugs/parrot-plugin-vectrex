@@ -1,8 +1,8 @@
 # Vectrex (VECTREX.CVP): the GCE Vectrex on the ColecoVision. The cart runs
 # the machine (src/vectrex/vx.c: the 6809, the VIA, the integrators, the AY)
-# from the user's own system ROM on the card (/VECTREX) and the cartridge
-# the menu opened, and vxcv sends the picture and the sound to the console
-# as the Game Boy kernel's lists. RESET goes back to the menu.
+# from the user's own system ROM on the card (/BIOS or /Vectrex) and the
+# cartridge the menu opened, and vxcv sends the picture and the sound to the
+# console as the Game Boy kernel's lists. RESET goes back to the menu.
 #
 #   cmake -B build -G Ninja -DPICO_SDK_PATH=$HOME/pico-sdk
 #   ninja -C build                      -> build/VECTREX.CVP
@@ -64,5 +64,5 @@ set_property(SOURCE ${usb_os} APPEND PROPERTY COMPILE_OPTIONS -Os)
 pico_enable_stdio_usb(vectrex 0)
 pico_enable_stdio_uart(vectrex 0)
 cvcart_plugin(vectrex ID parrotcart.vectrex NAME "Vectrex" VERSION 0.2.0 BY "Parrot Cart"
-              HOME /VECTREX OPENS .vec .gam USES usb-host standalone ICON src/vectrex/vectrex_icon.txt
+              HOME /Vectrex OPENS .vec .gam USES usb-host standalone ICON src/vectrex/vectrex_icon.txt
               FILE_ICON src/vectrex/vectrex_file_icon.txt README CART-README.md FILE VECTREX.CVP)

@@ -8,8 +8,8 @@
 //           of the 6809 and the VIA, the beam's newest refresh drawn and
 //           what changed of it, the sound, as the next list
 //
-// The system ROM (8K) is read from the card's /VECTREX folder, known by its
-// CRC-32 (../vxcard.h). The file the menu opened is the cartridge; started
+// The system ROM (8K) is read from the card's /BIOS or /Vectrex folder,
+// known by its CRC-32 (../vxcard.h). The file the menu opened is the cartridge; started
 // with none, or with the system ROM itself, the ROM's own game runs (Mine
 // Storm).
 //
@@ -374,7 +374,7 @@ int main(void) {
     enc.names_hold = VX_NAMES_HOLD;         // (a test build: a name table the console lost stays lost this many frames, to be seen,
     enc.names_quick = true;                 // and it goes out as 0.1.0's did)
 #endif
-    message("LOOKING FOR THE SYSTEM ROM", "IN " VXCARD_HOME " ON THE CARD", NULL, NULL);
+    message("LOOKING FOR THE SYSTEM ROM", "IN " VXCARD_BIOS " AND " VXCARD_HOME, NULL, NULL);
     serve_for(OPEN_US);
 
     if (!cvsd_card_in() || !cvsd_init())
@@ -403,8 +403,8 @@ int main(void) {
     }
     cvd_stage(3);
     if (!have_rom && !vxcard_load_rom(&fs, card_tick))
-        fail("THE SYSTEM ROM ISN'T ON THE CARD", "PUT ITS 8K FILE IN " VXCARD_HOME, "(EXEC_ROM.BIN, OR MINE STORM)",
-             "Vectrex: no system ROM in " VXCARD_HOME);
+        fail("THE SYSTEM ROM ISN'T ON THE CARD", "PUT ITS 8K FILE IN " VXCARD_BIOS, "(EXEC_ROM.BIN, OR MINE STORM)",
+             "Vectrex: no system ROM in " VXCARD_BIOS);
     // the colour this game had last (white, if it never had another)
     fs_set_writer(&fs, cvsd_write);
     game_crc = cart_size ? vxcard_crc32(vx_cart(), cart_size) : vxcard_crc32(vx_rom(), VX_ROM_SIZE);

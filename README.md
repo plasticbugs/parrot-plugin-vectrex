@@ -1,11 +1,11 @@
 # Vectrex
 
-Vectrex games on the ColecoVision. It opens `.vec` and `.gam` files from anywhere on the card; `/VECTREX` is its home folder.
+Vectrex games on the ColecoVision. It opens `.vec` and `.gam` files from anywhere on the card. `/Vectrex` is its home folder.
 
 ## Setting it up
 
 1. `VECTREX.CVP` into the card's `/PLUGINS` folder.
-2. The Vectrex's system ROM into `/VECTREX`. It is one 8K file, often named `exec_rom.bin` or `Mine Storm (1982).vec`. The name doesn't matter. Without it nothing runs, and the screen says so.
+2. The Vectrex's system ROM into `/BIOS` or `/Vectrex`. It is one 8K file, often named `exec_rom.bin` or `Mine Storm (1982).vec`. The name doesn't matter. Without it nothing runs, and the screen says so.
 3. Games anywhere on the card, named `.vec` or `.gam`. Rename a game that ends in `.bin`.
 
 Started from the Plugins page with no game, it plays Mine Storm, the game inside the system ROM.
@@ -44,7 +44,7 @@ Press # on the keypad, or R on a USB pad, for the list of colors and gradients. 
 
 Keypad 0 or L picks the next one without the list.
 
-Each game keeps its own color. It's saved on the card when you close the list, or when you go back to the menu. If you turn the console off in the middle of a game, a color picked with keypad 0 or L isn't saved. The colors are in `VECTREX.SAV` in `/VECTREX`. Delete that file and every game is white again.
+Each game keeps its own color. It's saved on the card when you close the list, or when you go back to the menu. If you turn the console off in the middle of a game, a color picked with keypad 0 or L isn't saved. The colors are in `VECTREX.SAV` in `/Vectrex`. Delete that file and every game is white again.
 
 ## Notes
 

@@ -54,8 +54,9 @@ in CMakeLists.txt sets SOURCE_DATE_EPOCH for that. Another GCC makes a
 different file. It may work, but it won't match the release.
 
 To try it, copy `build/VECTREX.CVP` into `/PLUGINS` on the card, the Vectrex
-system ROM in `/VECTREX`, and games (`.vec`, `.gam`) anywhere. Then start it
-from the cart's menu. RESET on the console goes back to the menu.
+system ROM in `/BIOS` or `/Vectrex`, and games (`.vec`, `.gam`) anywhere.
+Then start it from the cart's menu. RESET on the console goes back to the
+menu.
 
 ## Releases
 
@@ -89,7 +90,7 @@ from the cart's menu. RESET on the console goes back to the menu.
   with the Star Wars plugin.
 - `vxcolor.c` has the beam's colors and gradients, the page they are picked
   on and the bytes they are saved in. `vxcard.c` reads and writes
-  `/VECTREX/VECTREX.SAV`. The choices' numbers (`VXC_*`) are in players'
+  `/Vectrex/VECTREX.SAV`. The choices' numbers (`VXC_*`) are in players'
   files, so add new ones at the end and never reuse one.
 - The RAM is nearly full: 17 KB are left below the launch block at
   `0x2007EC00`. The file system and the USB host are built at -Os for that.

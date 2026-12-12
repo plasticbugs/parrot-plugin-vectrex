@@ -55,14 +55,9 @@ endif()
 cvframes_use(vectrex)
 cvframes_serve2(vectrex)   # core 1's bus loop acts on two samples of the pins that agree (sdk/cvfserve.S)
 cvsd_use(vectrex)
-cvpad_use(vectrex)                          # USB game pads: the port is a host
-file(GLOB_RECURSE usb_os ${PICO_TINYUSB_PATH}/src/*.c)
-foreach(f cvpad.c swpro.c hidpad.c xinput.c)
-  list(APPEND usb_os ${PARROTCART_SDK}/sdk/${f})
-endforeach()
-set_property(SOURCE ${usb_os} APPEND PROPERTY COMPILE_OPTIONS -Os)
+cvpad_use(vectrex)                          # USB game pads: the port is a host (its code at -Os, CVUSB_OPTIMIZE)
 pico_enable_stdio_usb(vectrex 0)
 pico_enable_stdio_uart(vectrex 0)
-cvcart_plugin(vectrex ID parrotcart.vectrex NAME "Vectrex" VERSION 0.2.0 BY "Parrot Cart"
+cvcart_plugin(vectrex ID parrotcart.vectrex NAME "Vectrex" VERSION 0.2.1 BY "Parrot Cart"
               HOME /Vectrex OPENS .vec .gam USES usb-host standalone ICON src/vectrex/vectrex_icon.txt
               FILE_ICON src/vectrex/vectrex_file_icon.txt README CART-README.md FILE VECTREX.CVP)

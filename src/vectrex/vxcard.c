@@ -5,7 +5,8 @@
 
 #define MAX_FILES 96                // 8K files of the folder looked at
 
-static uint8_t sec[512];            // (not on the stack: the plugin's is 2K)
+uint8_t vxcard_sec[512];            // (not on the stack: the plugin's is 2K)
+#define sec vxcard_sec
 
 static const struct { uint32_t crc; const char *name; } known[] = {
     {0xBA13FB57, "exec rom"},                   // MAME's exec_rom.bin
@@ -14,14 +15,16 @@ static const struct { uint32_t crc; const char *name; } known[] = {
     {0x71DCF0F4, "fast boot intl"},
 };
 
-uint32_t vxcard_crc32(const uint8_t *d, uint32_t n) {
-    uint32_t crc = ~0u;
+uint32_t vxcard_crc32_on(uint32_t crc, const uint8_t *d, uint32_t n) {
+    crc = ~crc;
     while (n--) {
         crc ^= *d++;
         for (int i = 0; i < 8; i++) crc = (crc >> 1) ^ (0xEDB88320u & -(crc & 1));
     }
     return ~crc;
 }
+
+uint32_t vxcard_crc32(const uint8_t *d, uint32_t n) { return vxcard_crc32_on(0, d, n); }
 
 const char *vxcard_system_rom(const uint8_t *d, uint32_t n) {
     if (n != VX_ROM_SIZE) return NULL;
@@ -41,6 +44,20 @@ int32_t vxcard_read(fs_t *fs, const fs_file_t *f, uint8_t *dst, uint32_t max, vo
         if (tick) tick();
     }
     return (int32_t)n;
+}
+
+bool vxcard_read_big(fs_t *fs, const fs_file_t *f, uint8_t *image, void (*tick)(void)) {
+    uint32_t to;
+    if (f->is_dir || f->size > VX_BIG_SIZE || !vx_big_place((uint32_t)f->size, 0, &to) || fs_open(fs, f) != FS_OK) return false;
+    memset(image, 0xFF, VX_BIG_SIZE);
+    for (uint32_t at = 0; at < f->size; at += 512) {
+        uint32_t lba = fs_lba(fs, at / 512);
+        if (!lba || !fs->read(lba, sec)) return false;
+        vx_big_place((uint32_t)f->size, at, &to);           // (a bank starts at a sector's start in all three sizes)
+        memcpy(image + to, sec, 512);
+        if (tick) tick();
+    }
+    return true;
 }
 
 static bool named(const char *name, const char *want) {
@@ -101,19 +118,23 @@ static int name16(const char *s, uint16_t *out) {
     return n;
 }
 
-static bool make_save(fs_t *fs) {
+bool vxcard_make(fs_t *fs, const char *file, uint32_t size) {
     uint16_t name[16];
     fs_file_t f;
     bool made;
-    int n = name16(VXCARD_SAVE, name);
-    int r = fs_create(fs, VXCARD_HOME, name, n, VXC_SECTORS * 512, &f, &made);
+    int n = name16(file, name);
+    int r = fs_create(fs, VXCARD_HOME, name, n, size, &f, &made);
     if (r == FS_ENOFILE) {              // (no such folder: the system ROM was opened from another)
         n = name16(VXCARD_HOME + 1, name);
         if (fs_mkdir(fs, "/", name, n, &f, &made) != FS_OK) return false;
-        n = name16(VXCARD_SAVE, name);
-        r = fs_create(fs, VXCARD_HOME, name, n, VXC_SECTORS * 512, &f, &made);
+        n = name16(file, name);
+        r = fs_create(fs, VXCARD_HOME, name, n, size, &f, &made);
     }
-    if (r != FS_OK || !made || fs_open(fs, &f) != FS_OK) return false;      // (not made: a file of that name that isn't ours)
+    return r == FS_OK && made && fs_open(fs, &f) == FS_OK;      // (not made: a file of that name that isn't ours)
+}
+
+static bool make_save(fs_t *fs) {
+    if (!vxcard_make(fs, VXCARD_SAVE, VXC_SECTORS * 512)) return false;
     vxcolor_blank(sec);
     for (uint32_t k = 0; k < VXC_SECTORS; k++)
         if (fs_write_sec(fs, k, sec) != FS_OK) return false;

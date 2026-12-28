@@ -30,6 +30,20 @@ holders are these.
 | `src/vectrex/vx.c`: the AY's register access | `src/devices/sound/ay8910.cpp` | Couriersud |
 | `src/starwars/m6809_core.h` (its flags, cycle counts and interrupt entry checked against MAME's) | `src/devices/cpu/m6809` | Nathan Woods |
 
+## The big cartridges
+
+The code for the 128K to 256K cartridges (in `src/vectrex/vx.c` and
+`vxsave.c`) was written for this plugin. No code was copied for it. What the
+hardware does was learned from these:
+
+- Malban, who designed the cartridge, on its banks and on the VIA's port B:
+  <http://vide.malban.de/vectorblade-code-organization>,
+  <http://vide.malban.de/11th-of-july-hardware> and
+  <http://vide.malban.de/1st-of-june-faulty-via-vs-inc>
+- the data sheet of its flash, the SST39SF020A (Microchip)
+- the comments in [Vectrex_MiSTer](https://github.com/z00p/Vectrex_MiSTer)
+  (GPL), for its behavior only
+
 The 6809 in `src/starwars/` was written for the cart's Star Wars plugin
 (<https://github.com/plasticbugs/parrot-plugin-starwars>). The picture's
 lists and the sound in `src/vectrex/vxcv.c` follow that plugin's too.

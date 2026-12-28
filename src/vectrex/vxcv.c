@@ -149,6 +149,50 @@ static void span(vxcv_t *e, int x, int y, int w, const uint8_t *ramp) {
 // where the beam's own scale would put two dots in one, about the middle of
 // where the beam drew it. Wider than that already, it is drawn at its size.
 // (8.8 pixels throughout.)
+//
+// The big cartridges' games bring letters of their own, five or six sweeps
+// tall, in lines five pixels apart here, and pad their strings with blanks:
+// drawn like the system ROM's, the lines would run into one another and the
+// middle of a string would be the wrong place. own_text leaves the blanks
+// out, and moves a line that would touch one drawn before it down or up,
+// clear of it. (The other games' text stays as it always was.)
+#define BOXES 48
+static struct { int16_t x0, x1, y0, y1, at; } box[BOXES];     // (at: where y0 would have been)
+static int boxes;
+
+static void __attribute__((noinline, cold)) keep_apart(int32_t left, int32_t w, int32_t *top, int32_t h) {
+    const int x0 = left >> 8, x1 = (left + w) >> 8, tall = (h + 255) >> 8;
+    int y0 = *top >> 8;
+    const int from = y0;
+    for (int tries = 0, k = 0; k < boxes && tries < BOXES; k++) {
+        if (x1 <= box[k].x0 || x0 >= box[k].x1 || y0 > box[k].y1 || y0 + tall < box[k].y0) continue;
+        const int apart = from - box[k].at;
+        if (2 * apart < tall && 2 * apart > -tall) {        // (the same line drawn again, for its weight: it goes with the first)
+            y0 = box[k].y0 + apart;
+            break;
+        }
+        y0 = apart > 0 ? box[k].y1 + 1 : box[k].y0 - 1 - tall;
+        k = -1;                                             // (and clear of the others from there)
+        tries++;
+    }
+    if (y0 < 0 || y0 + tall > VXCV_H) y0 = from;
+    *top += (y0 - from) * 256;
+    if (boxes == BOXES) return;
+    box[boxes].x0 = (int16_t)x0; box[boxes].x1 = (int16_t)x1;
+    box[boxes].at = (int16_t)from;
+    box[boxes].y0 = (int16_t)y0; box[boxes].y1 = (int16_t)(y0 + tall);
+    boxes++;
+}
+
+// the first and last columns with a letter in them (left, and a count)
+static void __attribute__((noinline, cold)) trim(const vx_text_t *t, int n, int *first, int *cols) {
+    int a = 255, b = 0;
+    for (int i = 0; i < n; i++)
+        if (t[i].bits) { if (t[i].col < a) a = t[i].col; if (t[i].col > b) b = t[i].col; }
+    *first = a;
+    *cols = b + 1 - a;
+}
+
 static void text_block(vxcv_t *e, const vx_text_t *t, int n) {
     int rows = 0, cols = 0, used = 0;
     const vx_text_t *r1 = NULL, *c1 = NULL;
@@ -167,12 +211,18 @@ static void text_block(vxcv_t *e, const vx_text_t *t, int n) {
     int32_t bit = t[0].pitch * ux / 1024;                   // a bit's width
     int32_t chr = c1 ? (c1->x - t[0].x) * ux / VX_UNIT : 9 * bit;
     int32_t row = r1 ? (t[0].y - r1->y) * uy / VX_UNIT : 256;
-    int32_t left = 128 * 256 + t[0].x * ux / VX_UNIT, top = 96 * 256 - t[0].y * uy / VX_UNIT;
+    int first = 0;
+    if (e->own_text) trim(t, n, &first, &cols);
+    int32_t left = 128 * 256 + t[0].x * ux / VX_UNIT + first * chr, top = 96 * 256 - t[0].y * uy / VX_UNIT;
     int32_t mid_x = left + (cols * chr) / 2 - (chr - ncols * bit) / 2, mid_y = top + (rows - 1) * row / 2;
     if (bit < 256) bit = 256;
     if (chr < ncols * bit + 256) chr = ncols * bit + 256;
     if (row < 256) row = 256;
     int32_t w = (cols - 1) * chr + ncols * bit, h = (rows - 1) * row + 256;
+    if (e->own_text && w > VXCV_W * 256 && bit == 256) {     // too wide: without the gaps between its letters
+        chr = ncols * bit;
+        w = cols * chr;
+    }
     left = mid_x - w / 2;
     top = mid_y - h / 2 + 128;
     if (w <= VXCV_W * 256) {                                // all of it on the screen, if it can be
@@ -181,6 +231,8 @@ static void text_block(vxcv_t *e, const vx_text_t *t, int n) {
     }
     if (top < 0) top = 0;
     if (top + h > VXCV_H * 256) top = VXCV_H * 256 - h;
+    if (e->own_text) keep_apart(left, w, &top, h);
+    left -= first * chr;
     for (int i = 0; i < n; i++) {
         const uint8_t *ramp = e->ramp[z_level(t[i].z)];
         int y = (top + t[i].row * row) >> 8, y1 = (top + (t[i].row + 1) * row) >> 8;    // (large text: no gaps between its sweeps)
@@ -212,6 +264,7 @@ VXCV_HOT void vxcv_vectors(vxcv_t *e, const vx_vec_t *v, int n, const vx_text_t 
     memset(e->want_pat, 0, sizeof e->want_pat);
     if (e->flat) lines(e, v, n, true);
     else lines(e, v, n, false);
+    boxes = 0;
     for (int i = 0; i < nt;) {
         int k = i + 1;
         while (k < nt && t[k].block == t[i].block) k++;

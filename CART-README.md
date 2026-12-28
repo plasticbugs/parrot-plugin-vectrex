@@ -6,9 +6,15 @@ Vectrex games on the ColecoVision. It opens `.vec` and `.gam` files from anywher
 
 1. `VECTREX.CVP` into the card's `/PLUGINS` folder.
 2. The Vectrex's system ROM into `/BIOS` or `/Vectrex`. It is one 8K file, often named `exec_rom.bin` or `Mine Storm (1982).vec`. The name doesn't matter. Without it nothing runs, and the screen says so.
-3. Games anywhere on the card, named `.vec` or `.gam`. Rename a game that ends in `.bin`.
+3. Games anywhere on the card, named `.vec` or `.gam`. Rename a game that ends in `.bin` to `.vec`.
 
 Started from the Plugins page with no game, it plays Mine Storm, the game inside the system ROM.
+
+## Big games
+
+Vectorblade, Telengard and other new games come on a cartridge of 128K, 192K or 256K that can also save. They work here, as one file of that size. Rename it to `.vec` like any other game.
+
+What such a game saves (its settings, high scores or characters) goes on the card, in `/Vectrex`. Each game has a file of its own there, named with eight letters and numbers and `.SAV`. The game's own file is never changed. A save starts about a second after the game has written it, and takes a moment. It's also made when you go back to the menu. Delete the file to start fresh.
 
 ## Controls
 
@@ -53,13 +59,15 @@ Each game keeps its own color. It's saved on the card when you close the list, o
 - The colors stand in for a game's plastic overlay. A gradient stays in its place on the screen, so things change color as they move.
 - Three voices and noise, as the Vectrex has. Its buzzing sounds become plain tones. Speech and samples play, a little rough.
 - No 3-D Imager and no light pen. Games that need them don't work.
-- Only the colors are saved.
+- Older games save nothing. Only their colors are kept.
 
 ## Credits
 
 - The Vectrex's VIA, beam and cartridge follow MAME's Vectrex driver by Mathis Rosenhauer and others. BSD-3-Clause. Source:
   https://github.com/mamedev/mame
 - The 6809 was written for the cart's Star Wars plugin and checked against MAME's.
+- How the big cartridges work comes from what their designer, Malban, has written about them:
+  http://vide.malban.de
 - MAME's license text is in the plugin's source.
 - TinyUSB by Ha Thach. MIT. Source:
   https://github.com/hathach/tinyusb

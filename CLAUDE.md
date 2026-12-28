@@ -32,6 +32,12 @@ its authors).
   its docs.
 - `test/colors.sh`: the colors' test, on the computer itself (no ROM, no
   card). Run it after a change to `vxcolor.c` or `vxcv.c`.
+- `test/big.sh`: the big cartridges' test, on the computer too. Our own 6809
+  program (`test/mkbig.py`) checks every bank, PB6, /IRQ and the flash, and
+  its saves are made with the power cut at each write. Run it after a change
+  to `vx.c`, `vxsave.c` or `vxcard.c`. `python3 test/mkbig.py big.vec` makes
+  the cartridge for a console: it shows ALL OK, and RUNS goes up by one each
+  time it's started if the saves work.
 - `CART-README.md`: packed into the .CVP and shown by the cart, 30 characters
   wide.
 - `tools/ci/`: the CI's setup script, and `cvpinfo.py`, which reads a .CVP's
@@ -92,8 +98,16 @@ menu.
   on and the bytes they are saved in. `vxcard.c` reads and writes
   `/Vectrex/VECTREX.SAV`. The choices' numbers (`VXC_*`) are in players'
   files, so add new ones at the end and never reuse one.
-- The RAM is nearly full: 17 KB are left below the launch block at
-  `0x2007EC00`. The file system and the USB host are built at -Os for that.
+- A cartridge of 128K to 256K (`vx_init_big()`) is four 48K banks and a flash
+  the game can write. It stays in the PSRAM, read through the XIP cache.
+  Everything it needs is off the ordinary games' path: `far_rd()` and
+  `cart_wr()` in `vx.c` are calls that a game in 32K hardly makes. Check
+  `vx_run()`'s cost after a change there, as the compiler is easily upset.
+- `vxsave.c` keeps the flash in `/Vectrex/<CRC-32 of the 256K>.SAV`: two
+  halves, written in turn, the header last. Its layout is in `vxsave.h`.
+- The RAM is nearly full: 8.5 KB are left below the launch block at
+  `0x2007EC00`. The file system, the USB host, `vectrex.c` and the card's
+  files are built at -Os for that.
 
 ## The Claude skill
 

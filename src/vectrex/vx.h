@@ -32,6 +32,21 @@ uint8_t *vx_scratch(void);
 // seed: two bytes for the RAM the ROM's game takes its random numbers from
 // (MAME does the same: Mine Storm's mines aren't scattered with a seed of 0)
 void vx_init(uint32_t cart_size, uint16_t seed);
+// A big cartridge instead: Malban's board for Vectorblade, 256K of flash in
+// four banks of 48K (vx.c, "the big cartridge"). image: its VX_BIG_SIZE
+// bytes, which stay the caller's room and are read (and written, when the
+// game writes its flash) from then on. size: the file's. touched: the 4K sectors of it that
+// already differ from the game's file (a save put back), a bit each.
+#define VX_BIG_SIZE      0x40000
+#define VX_FLASH_SECTOR  0x1000
+#define VX_FLASH_SECTORS 64
+void vx_init_big(uint8_t *image, uint32_t size, uint64_t touched, uint16_t seed);
+// where byte `at` of a file of `size` goes in the image; false: not a big cartridge's size
+bool vx_big_place(uint32_t size, uint32_t at, uint32_t *to);
+// the sectors the game has written, with those of vx_init_big(); *writes
+// goes up with each write
+uint64_t vx_flash_touched(uint32_t *writes);
+const uint8_t *vx_flash_sector(unsigned k);     // a sector's bytes now
 void vx_reset(void);
 
 // the two controllers: the sticks -128..127 (x right, y up), and the eight
@@ -80,6 +95,9 @@ typedef struct {
 // the next vx_run().
 uint32_t vx_picture(const vx_vec_t **v, int *n);
 void vx_text(const vx_text_t **t, int *n);      // that picture's raster text
+// that text with each line a piece of its own. The big cartridges' games
+// draw lines so close that several come out as one piece, cut anywhere.
+void vx_text_lines(void);
 
 // the AY-3-8912 as it is now: its registers, and its envelope's level (0-15)
 typedef struct {

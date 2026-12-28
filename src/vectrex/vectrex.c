@@ -36,6 +36,8 @@
 #include "vxcolor.h"
 #include "vxcv.h"
 #include "vxpad.h"
+#include "vxsave.h"
+#include "cvpsram.h"
 #include "vxcard.h"
 #include "pins.h"
 
@@ -43,6 +45,8 @@
 #define WATCHDOG_MS 4000            // a hang reboots into the menu
 #define NOTE_US     1000000         // the menu's note is brought up to date this often
 #define DRAW_BY_US  10500           // a new picture is drawn only if the machine's frame was done by now
+
+#define BIG_IMAGE CVPSRAM_CACHED         // a big cartridge's 256K is in the PSRAM (../vx.h)
 
 static vxcv_t enc;
 static uint8_t list[VXCV_LIST_MAX];
@@ -245,14 +249,20 @@ static void card_tick(void) {
 // never waits for one. If it can't be written, it holds until the plugin ends.
 static vxcolor_t colour;
 static uint32_t game_crc;
+static vxsave_t flash;                      // a big cartridge's flash on the card (../vxsave.h)
+static bool big;                            // the game is one
 
 static void keep_colour(void) {
-    if (vxcolor_changed(&colour) && cvsd_card_in()) vxcard_save_colour(&fs, &colour, game_crc);
+    if (vxcolor_changed(&colour) && cvsd_card_in()) {
+        vxcard_save_colour(&fs, &colour, game_crc);
+        if (big) vxsave_again(&flash);      // (it had the file system's open file)
+    }
 }
 
 static void leaving(void) {                 // (the console is parked, or off)
     keep_colour();
     if (vxcolor_changed(&colour)) cvf_note("Vectrex: the color isn't saved");
+    if (big && !vxsave_done(&flash) && !(cvsd_card_in() && vxsave_finish(&flash))) cvf_note("Vectrex: the game isn't saved");
 }
 
 // the newest picture, in the choice's colours
@@ -261,6 +271,7 @@ static void draw(void) {
     const vx_text_t *t;
     int nv, nt;
     vx_picture(&v, &nv);
+    if (big) vx_text_lines();
     vx_text(&t, &nt);
     vxcv_vectors(&enc, v, nv, t, nt);
 }
@@ -390,12 +401,18 @@ int main(void) {
     if (b && b->path[0]) {
         fs_file_t f;
         cvsd_launched_file(b, &f);
-        if (f.size > VX_CART_MAX) fail("THAT FILE IS TOO BIG", "A CARTRIDGE IS 64K AT MOST", NULL, "Vectrex: the file is over 64K");
-        int32_t n = vxcard_read(&fs, &f, vx_cart(), VX_CART_MAX, card_tick);
+        uint32_t to;
+        big = f.size > VX_CART_MAX && f.size <= VX_BIG_SIZE && vx_big_place((uint32_t)f.size, 0, &to);
+        if (f.size > VX_CART_MAX && !big)
+            fail("NOT A SIZE IT CAN PLAY", "A GAME IS UP TO 64K, OR", "128K, 192K OR 256K", "Vectrex: the file is an odd size");
+        if (big && !cvpsram_init())
+            fail("THE PSRAM DIDN'T ANSWER", "(A GAME THIS BIG NEEDS IT)", NULL, "Vectrex: the PSRAM didn't answer");
+        int32_t n = big ? (int32_t)vxcard_read_big(&fs, &f, BIG_IMAGE, card_tick) - 1
+                        : vxcard_read(&fs, &f, vx_cart(), VX_CART_MAX, card_tick);
         if (n < 0) fail("THE FILE DIDN'T READ", NULL, NULL, "Vectrex: the file didn't read");
         cart_size = (uint32_t)n;
         // the system ROM itself, opened as a game: the ROM's own game
-        if (vxcard_system_rom(vx_cart(), cart_size)) {
+        if (!big && vxcard_system_rom(vx_cart(), cart_size)) {
             memcpy(vx_rom(), vx_cart(), VX_ROM_SIZE);
             have_rom = true;
             cart_size = 0;
@@ -407,11 +424,14 @@ int main(void) {
              "Vectrex: no system ROM in " VXCARD_BIOS);
     // the colour this game had last (white, if it never had another)
     fs_set_writer(&fs, cvsd_write);
-    game_crc = cart_size ? vxcard_crc32(vx_cart(), cart_size) : vxcard_crc32(vx_rom(), VX_ROM_SIZE);
+    game_crc = big ? vxcard_crc32(BIG_IMAGE, VX_BIG_SIZE) : cart_size ? vxcard_crc32(vx_cart(), cart_size) : vxcard_crc32(vx_rom(), VX_ROM_SIZE);
     vxcolor_init(&colour);
     vxcard_load_colour(&fs, &colour, game_crc);
+    const uint64_t touched = big ? vxsave_load(&flash, &fs, game_crc, BIG_IMAGE) : 0;
     cvf_on_exit(leaving);
-    vx_init(cart_size, (uint16_t)time_us_32());
+    enc.own_text = big;
+    if (big) vx_init_big(BIG_IMAGE, (uint32_t)b->file_size, touched, (uint16_t)time_us_32());
+    else vx_init(cart_size, (uint16_t)time_us_32());
     while (list_pending) new_frames();      // (the message's last list out before the game's first is made)
     vxcolor_apply(&colour, &enc);
     cvd_stage(4);
@@ -422,6 +442,7 @@ int main(void) {
         if (!n) continue;
         if (n > 1) late += n - 1;
         game_frame(n);
+        if (big && cvsd_card_in()) vxsave_step(&flash);
         update_note();
     }
 }

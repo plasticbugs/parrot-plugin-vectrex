@@ -75,6 +75,7 @@ typedef struct {
     uint8_t ramp[4][VXCV_STOPS];
     uint8_t stop[VXCV_BYTES];
     bool flat;                      // one colour: every stop is 0
+    bool own_text;                  // a big cartridge's games: their own small letters in tight lines, kept apart (vxcv.c)
     bool names_done;
     uint16_t names_at;
     uint16_t cursor;                // where the next list's scan starts

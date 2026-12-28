@@ -34,13 +34,17 @@ set(CMAKE_C_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_
 set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 
 set(S ${CMAKE_CURRENT_LIST_DIR}/src/vectrex)
-set(OURS ${S}/vectrex.c ${S}/vxcard.c ${S}/vx.c ${S}/vxcv.c ${S}/vxcolor.c)
+set(OURS ${S}/vectrex.c ${S}/vxcard.c ${S}/vx.c ${S}/vxcv.c ${S}/vxcolor.c ${S}/vxsave.c)
 set_source_files_properties(${OURS} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
 # The file system's and the USB host's code at -Os: the half of the file
 # system that makes files came with the colours' file, and at -O3 the plugin
 # no longer fits below the launch block. Only core 0 runs them, and both wait
 # for the card or the port, not for the code.
 set_source_files_properties(${PARROTCART_SDK}/sdplayer/fsro.c PROPERTIES COMPILE_OPTIONS "-Os")
+# ...and so is what runs before a game or beside it: the card's files, the
+# saves, the PSRAM's start, and vectrex.c, which only calls the machine
+set_source_files_properties(${PARROTCART_SDK}/sdk/cvpsram.c PROPERTIES COMPILE_OPTIONS "-Os")
+set_source_files_properties(${S}/vectrex.c ${S}/vxcard.c ${S}/vxsave.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Os")
 
 add_executable(vectrex ${OURS} ${PARROTCART_SDK}/midihello/vdp.c)
 target_include_directories(vectrex PRIVATE ${S} ${PARROTCART_SDK}/midihello)
@@ -55,9 +59,10 @@ endif()
 cvframes_use(vectrex)
 cvframes_serve2(vectrex)   # core 1's bus loop acts on two samples of the pins that agree (sdk/cvfserve.S)
 cvsd_use(vectrex)
+cvpsram_use(vectrex)                        # a 256K cartridge's room
 cvpad_use(vectrex)                          # USB game pads: the port is a host (its code at -Os, CVUSB_OPTIMIZE)
 pico_enable_stdio_usb(vectrex 0)
 pico_enable_stdio_uart(vectrex 0)
-cvcart_plugin(vectrex ID parrotcart.vectrex NAME "Vectrex" VERSION 0.2.2 BY "Parrot Cart"
-              HOME /Vectrex OPENS .vec .gam USES usb-host standalone ICON src/vectrex/vectrex_icon.txt
+cvcart_plugin(vectrex ID parrotcart.vectrex NAME "Vectrex" VERSION 0.3.0 BY "Parrot Cart"
+              HOME /Vectrex OPENS .vec .gam USES usb-host psram standalone ICON src/vectrex/vectrex_icon.txt
               FILE_ICON src/vectrex/vectrex_file_icon.txt README CART-README.md FILE VECTREX.CVP)

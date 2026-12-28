@@ -22,6 +22,8 @@
 #define VX_HOT
 #endif
 
+#define VX_SMALL __attribute__((noinline, cold))        // seldom run: small rather than quick
+
 typedef int32_t vt_t;
 #define VT_NEVER      INT32_MAX
 #define CYC(n)        ((vt_t)(n) * 4)
@@ -175,6 +177,33 @@ static void text_block_end(void) {
     m.txt_first_text = m.ntext[m.draw];
 }
 
+// The newest picture's text cut again, a piece a line (vx.h). Done twice, it
+// is the same.
+void VX_SMALL vx_text_lines(void) {
+    vx_text_t *t = m.text[m.draw ^ 1];
+    const int n = m.ntext[m.draw ^ 1];
+    uint16_t was_block = 0, block = 0;
+    uint8_t was_row = 0, row = 0;
+    int x = 0, y = 0, step = 0;
+    for (int k = 0; k < n; k++) {
+        if (!k || t[k].block != was_block || t[k].row != was_row) {     // a sweep starts
+            const int dx = t[k].x - x, dy = y - t[k].y;
+            if (k && row < 15 && dx > -2 * VX_UNIT && dx < 2 * VX_UNIT && dy > 0 && dy < (row ? step + step / 2 : 8 * VX_UNIT)) {
+                if (!row++) step = dy;
+            } else {
+                block++;
+                row = 0;
+            }
+            was_block = t[k].block;
+            was_row = t[k].row;
+            x = t[k].x;
+            y = t[k].y;
+        }
+        t[k].block = block;
+        t[k].row = row;
+    }
+}
+
 static void end_refresh(void) {
     text_block_end();
     m.draw ^= 1;
@@ -196,6 +225,112 @@ uint32_t vx_picture(const vx_vec_t **v, int *n) {
     *n = m.nvec[m.draw ^ 1];
     return m.pictures;
 }
+
+// ---- the big cartridge ----------------------------------------------------------------
+// Malban's board for Vectorblade, used by Telengard too: a 256K flash chip,
+// an SST39SF020A, seen 48K at a time at $0000-$BFFF. Its two top address
+// lines are the port's PB6 (A16) and /IRQ (A17), so the bank is
+// /IRQ * 2 + PB6. Both lines are high at the start: bank 3. A game holds
+// /IRQ low by leaving one of the VIA's interrupts pending with the 6809's
+// own mask on. The top 16K of each 64K can't be reached. A 128K file is
+// the same board with a chip half the size (39SF010A) and only PB6: banks 2
+// and 3 here.
+//
+// The banks are in the room the caller gave: the cart's PSRAM, through its
+// 16K cache. A game's loops stay in the cache (some ten misses a TV frame
+// in Vectorblade, 300 when a new scene starts: 0.15 ms), so nothing is
+// kept in SRAM.
+#define BIG_BANK 0x10000
+#define BIG_SEEN 0xC000
+
+// (a struct of its own: m's fields stay where they were for every other game)
+static struct {
+    uint8_t *image;                 // the four banks, 64K each; NULL: another kind of cartridge
+    uint8_t two;                    // 2: a 128K chip, two banks, /IRQ not wired
+    uint8_t cmd;                    // how much of a flash command has come (FL_*)
+    uint8_t id;                     // the flash is showing its maker's number
+    uint8_t kept[8];                // the bytes the number stands in front of
+    uint64_t touched;               // the 4K sectors written since the game's file was read
+    uint32_t writes;
+    int8_t zr;                      // the zero reference's last value, and since when
+    vt_t zr_at;
+} big;
+
+static inline uint8_t *big_bank(unsigned b) { return big.image + b * BIG_BANK; }
+
+static inline unsigned big_now(void) { return (cpu.irq ? 0 : 2) | (m.via_out[0] >> 6 & 1) | big.two; }
+
+static void __attribute__((noinline)) big_pick(void) {
+    const uint8_t *was = m.cart_base;
+    m.cart_base = big_bank(big_now());
+    if (m.cart_base != was) m.stats.bank_switches++;
+}
+
+// The flash chip's commands (its datasheet's table; address lines above A14
+// don't count in them). Programming can only take bits from 1 to 0, an
+// erase makes a 4K sector $FF. Both are over at once here: the chip takes
+// up to 20 us and 25 ms, and a game that waits for it reads the byte back
+// until it is right.
+enum { FL_READ, FL_1, FL_2, FL_PROGRAM, FL_ERASE, FL_ERASE_1, FL_ERASE_2 };
+
+static void VX_SMALL big_show_id(bool on) {
+    if (on == (big.id != 0)) return;
+    big.id = on;
+    for (unsigned b = 0; b < 4; b++) {
+        uint8_t *at = big_bank(b), *kept = big.kept + 2 * b;
+        if (on) {
+            kept[0] = at[0]; kept[1] = at[1];
+            at[0] = 0xBF; at[1] = big.two ? 0xB5 : 0xB6;       // SST, 39SF020A (39SF010A)
+        } else {
+            at[0] = kept[0]; at[1] = kept[1];
+        }
+    }
+}
+
+static void VX_SMALL flash_erase(unsigned sector) {
+    memset(big.image + sector * VX_FLASH_SECTOR, 0xFF, VX_FLASH_SECTOR);
+    big.touched |= 1ull << sector;
+    big.writes++;
+}
+
+static void VX_SMALL flash_write(uint16_t a, uint8_t v) {
+    const unsigned bank = big_now(), cmd = a & 0x7FFF;
+    const uint8_t was = big.cmd;
+    big.cmd = FL_READ;
+    if (was == FL_PROGRAM) {
+        big_bank(bank)[a] &= v;
+        big.touched |= 1ull << (bank * 16 + a / VX_FLASH_SECTOR);
+        big.writes++;
+        return;
+    }
+    if (was == FL_ERASE_2 && v == 0x30) { flash_erase(bank * 16 + a / VX_FLASH_SECTOR); return; }
+    if (v == 0xF0) { big_show_id(false); return; }
+    if (cmd == 0x2AAA && v == 0x55) {
+        if (was == FL_1) big.cmd = FL_2;
+        else if (was == FL_ERASE_1) big.cmd = FL_ERASE_2;
+    } else if (cmd == 0x5555) {
+        switch (was) {
+        case FL_READ: if (v == 0xAA) big.cmd = FL_1; break;
+        case FL_ERASE: if (v == 0xAA) big.cmd = FL_ERASE_1; break;
+        case FL_2:
+            if (v == 0xA0) big.cmd = FL_PROGRAM;
+            else if (v == 0x80) big.cmd = FL_ERASE;
+            else if (v == 0x90) big_show_id(true);
+            break;
+        case FL_ERASE_2:
+            if (v == 0x10) for (unsigned k = 0; k < VX_FLASH_SECTORS; k++) flash_erase(k);
+            break;
+        default: break;
+        }
+    }
+}
+
+uint64_t vx_flash_touched(uint32_t *writes) {
+    if (writes) *writes = big.writes;
+    return big.touched;
+}
+
+const uint8_t *vx_flash_sector(unsigned k) { return big.image && k < VX_FLASH_SECTORS ? big.image + k * VX_FLASH_SECTOR : NULL; }
 
 // ---- the analog side ---------------------------------------------------------------
 static inline int32_t clamp_int(int64_t v) {    // (an integrator stops at its rail; MAME's just overflows)
@@ -293,6 +428,22 @@ static void dac_to(vt_t t) {
     }
 }
 
+// The zero reference is a capacitor behind the multiplexer, and it takes a few
+// cycles to follow the DAC. MAME's follows at once, and so does this for every
+// ordinary game. The big cartridges' games count on it: they put a value of
+// the player's choice there for seven cycles, then the real one for four, and
+// what is left of the first straightens the picture (Vectorblade's and
+// Telengard's calibration). A quarter is a time constant of about 3 cycles,
+// from the parts' data sheets; it wasn't measured on a Vectrex.
+static void VX_SMALL big_zero_ref(int8_t v) {
+    if (m.cur - big.zr_at <= CYC(10)) {
+        const int z = v + (big.zr + (big.zr < 0 ? -2 : 2)) / 4;
+        m.analog[A_ZR] = (int8_t)(z > 127 ? 127 : z < -128 ? -128 : z);
+    }
+    big.zr = v;
+    big.zr_at = m.cur;
+}
+
 static void multiplexer(int mux) {
     delayed(EV_ANALOG, (uint32_t)(m.via_out[1] << 9 | 0x100 | mux));
     if (mux == A_AUDIO) {
@@ -318,7 +469,8 @@ static void ay_write(bool address, uint8_t data) {
 
 static void via_pb_w(uint8_t data) {
     // cartridge bank switching
-    if (m.cart_banked && ((data ^ m.via_out[0]) & 0x40)) {
+    const bool pb6 = m.cart_banked && ((data ^ m.via_out[0]) & 0x40);
+    if (pb6 && !big.image) {
         m.cart_base = m.cart + ((data >> 6) & 1) * 0x8000;
         m.stats.bank_switches++;
     }
@@ -326,6 +478,7 @@ static void via_pb_w(uint8_t data) {
     if (data & 0x10) ay_write(data & 0x08, m.via_out[1]);
     if (!(data & 1) && (m.via_out[0] & 1)) multiplexer((data >> 1) & 3);
     m.via_out[0] = data;
+    if (pb6 && big.image) big_pick();
     // (MAME sets RAMP again on every write; one that leaves it as it will be
     // anyway would only cut the vector being drawn in two)
     if ((data & 0x80) != m.ramp_sched) {
@@ -382,7 +535,10 @@ static void fifo_fire(void) {
     switch (kind) {
     case EV_ANALOG:
         update_vector();
-        if (param & 0x100) m.analog[param & 0xFF] = (int8_t)(param >> 9);
+        if (param & 0x100) {
+            m.analog[param & 0xFF] = (int8_t)(param >> 9);
+            if ((param & 0xFF) == A_ZR && big.image) big_zero_ref((int8_t)(param >> 9));
+        }
         else m.analog[param] = (int8_t)m.via_out[1];
         break;
     case EV_RAMP:
@@ -423,12 +579,14 @@ static void output_irq(void) {
         if (!(m.ifr & INT_ANY)) {
             m.ifr |= INT_ANY;
             cpu.irq = 1;
+            if (big.image) big_pick();
             m6809_stop(&cpu);       // the run that follows sees the line
             m.stats.irqs++;
         }
     } else if (m.ifr & INT_ANY) {
         m.ifr &= (uint8_t)~INT_ANY;
         cpu.irq = 0;
+        if (big.image) big_pick();
     }
 }
 
@@ -794,18 +952,26 @@ static void VX_HOT via_write(unsigned reg, uint8_t data) {
 }
 
 // ---- the CPU's bus ---------------------------------------------------------------------
+// (calls, not code in the 6809's loop: what only a big cartridge needs costs the others nothing there)
+static uint8_t VX_HOT __attribute__((noinline)) far_rd(uint16_t a) { return a < BIG_SEEN && big.image ? m.cart_base[a] : 0; }
+
+static void VX_SMALL cart_wr(uint16_t a, uint8_t v) {
+    if (big.image) flash_write(a, v);
+    else if (a < 0x8000 && m.cart_sram) m.cart[a & (m.cart_size - 1)] = v;
+}
+
 static inline __attribute__((always_inline)) uint8_t bus_rd(uint16_t a) {
     if (a >= 0xE000) return m.rom[a & 0x1FFF];
     if (a < 0x8000) return m.cart_base[a];
     if ((a & 0xF800) == 0xC800) return m.ram[a & 0x3FF];
     if ((a & 0xF800) == 0xD000) return via_read(a);
-    return 0;
+    return far_rd(a);
 }
 
 static inline __attribute__((always_inline)) void bus_wr(uint16_t a, uint8_t v) {
     if ((a & 0xF800) == 0xC800) m.ram[a & 0x3FF] = v;
     else if ((a & 0xF800) == 0xD000) via_write(a, v);
-    else if (a < 0x8000 && m.cart_sram) m.cart[a & (m.cart_size - 1)] = v;
+    else if (a < BIG_SEEN) cart_wr(a, v);
 }
 
 #ifdef VX_TRACE
@@ -827,7 +993,40 @@ static inline __attribute__((always_inline)) void cpu_wr(uint16_t a, uint8_t v) 
 #include "../starwars/m6809_core.h"
 
 // ---- the machine ---------------------------------------------------------------------
+static void start(uint16_t seed) {
+    memset(m.ram, 0, sizeof m.ram);
+    m.ram[0x7E] = (uint8_t)(seed | 1);
+    m.ram[0x7F] = (uint8_t)(seed >> 8 | 1);
+    for (int k = 0; k < 4; k++) m.pot[k] = 0x80;
+    m.buttons = 0xFF;
+    vx_reset();
+}
+
+void vx_init_big(uint8_t *image, uint32_t size, uint64_t touched, uint16_t seed) {
+    big.image = image;
+    big.two = size == VX_BIG_SIZE / 2 ? 2 : 0;
+    big.id = 0;
+    big.cmd = FL_READ;
+    big.touched = touched;
+    big.writes = 0;
+    m.cart_size = VX_BIG_SIZE;
+    m.cart_banked = true;
+    m.cart_sram = false;
+    start(seed);
+}
+
+// How a file's banks lie in the 256K: 128K is banks 2 and 3, 192K is four of
+// 48K with nothing between them.
+bool vx_big_place(uint32_t size, uint32_t at, uint32_t *to) {
+    if (size == VX_BIG_SIZE / 2) *to = at + VX_BIG_SIZE / 2;
+    else if (size == 4 * BIG_SEEN) *to = at / BIG_SEEN * BIG_BANK + at % BIG_SEEN;
+    else if (size == VX_BIG_SIZE) *to = at;
+    else return false;
+    return true;
+}
+
 void vx_init(uint32_t cart_size, uint16_t seed) {
+    big.image = NULL;
     uint32_t size = cart_size > VX_CART_MAX ? VX_CART_MAX : cart_size;
     if (!size) {
         memset(m.cart, 0, sizeof m.cart);                   // (MAME's empty slot reads 0)
@@ -844,12 +1043,7 @@ void vx_init(uint32_t cart_size, uint16_t seed) {
         while (p < size) p <<= 1;
         m.cart_size = p;
     }
-    memset(m.ram, 0, sizeof m.ram);
-    m.ram[0x7E] = (uint8_t)(seed | 1);
-    m.ram[0x7F] = (uint8_t)(seed >> 8 | 1);
-    for (int k = 0; k < 4; k++) m.pot[k] = 0x80;
-    m.buttons = 0xFF;
-    vx_reset();
+    start(seed);
 }
 
 void vx_reset(void) {
@@ -863,7 +1057,13 @@ void vx_reset(void) {
     m.dac_level = 0x80;
     m.txt_row = 0xFF;
     m.dac_rest = 0x80 << 8;
-    m.cart_base = m.cart + (m.cart_banked ? 0x8000 : 0);    // (MAME: bank 1 until PB6 says)
+    m.cart_base = m.cart + (m.cart_banked && !big.image ? 0x8000 : 0);  // (MAME: bank 1 until PB6 says)
+    if (big.image) {                    // (both lines high: bank 3)
+        big_show_id(false);
+        big.cmd = FL_READ;
+        cpu.pending = 0;
+        m.cart_base = big_bank(3);
+    }
     m.x_int = 200 << 16;
     m.y_int = 150 << 16;
     m.last_x = m.x_int;
@@ -1003,7 +1203,7 @@ void vx_stats(vx_stats_t *s) {
 
 uint8_t vx_peek(uint16_t a) {
     if (a >= 0xE000) return m.rom[a & 0x1FFF];
-    if (a < 0x8000) return m.cart_base[a];
+    if (a < (big.image ? BIG_SEEN : 0x8000)) return m.cart_base[a];
     if ((a & 0xF800) == 0xC800) return m.ram[a & 0x3FF];
     return 0;
 }
